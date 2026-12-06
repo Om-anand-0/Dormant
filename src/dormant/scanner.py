@@ -10,6 +10,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from dormant import profile
 from dormant.detectors import Detector, Kind
 from dormant.platform import GIT_SAFE_CONFIG, IS_WINDOWS, long_path
 
@@ -162,10 +163,14 @@ def _project(
         for t in det.targets:
             if t.path in entries and _is_real_dir(entries[t.path]):
                 claims.setdefault(t.path, (t.kind, det.name))
-    tracked = _tracked(root, sorted(claims)) if in_repo and claims else set()
+    tracked: set[str] = set()
+    if in_repo and claims:
+        with profile.timed("git-tracked check", root):
+            tracked = _tracked(root, sorted(claims))
     targets = []
     for name, (kind, det_name) in claims.items():
-        total, reclaimable = dir_size(entries[name].path)
+        with profile.timed("size counting", root):
+            total, reclaimable = dir_size(entries[name].path)
         targets.append(
             FoundTarget(
                 path=root / name,

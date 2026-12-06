@@ -120,7 +120,7 @@ dormant status
 
 | Command | What it does |
 | --- | --- |
-| `dormant scan [PATH]` | List projects, their reclaimable folders, sizes and last activity |
+| `dormant scan [PATH]` | List projects, their reclaimable folders, sizes and last activity (`--profile` shows where the time goes) |
 | `dormant hibernate [PATH]` | Archive and remove folders in stale projects (shows a preview and asks first unless `--yes`) |
 | `dormant wake [PATH]` | Restore everything hibernated in a project |
 | `dormant status` | Show hibernated projects, archive sizes and total space saved |

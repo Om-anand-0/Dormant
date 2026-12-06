@@ -17,7 +17,17 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from dormant import __version__, archiver, config, hibernation, hooks, marker, prune, wakecmd
+from dormant import (
+    __version__,
+    archiver,
+    config,
+    hibernation,
+    hooks,
+    marker,
+    profile,
+    prune,
+    wakecmd,
+)
 from dormant import platform as _platform
 from dormant import update as update_mod
 from dormant.errors import DormantError
@@ -109,19 +119,28 @@ def scan(
     show_all: Annotated[
         bool, typer.Option("--all", help="Also list folders smaller than min_archive_size.")
     ] = False,
+    profile_out: Annotated[
+        bool, typer.Option("--profile", help="Show where scan time went and the slowest projects.")
+    ] = False,
 ) -> None:
     """List projects, their reclaimable folders, sizes and last activity."""
+    prof = profile.enable() if profile_out else None
     started = time.perf_counter()
     max_age = _parse_older(older)
     kinds = _parse_kinds(kind)
     _warn_wsl(path)
     settings = config.load_settings()
-    rows = survey(path, kinds, max_age, settings.ignore)
+    try:
+        rows = survey(path, kinds, max_age, settings.ignore)
+    finally:
+        profile.disable()
     if json_out:
         _write_json([_row_json(r) for r in rows])  # bare list: no room for elapsed time
     else:
         _print_table(rows, Path(path).absolute(), 0 if show_all else settings.min_archive_size)
         out.print(scan_footer(len(rows), time.perf_counter() - started))
+    if prof is not None:  # stderr under --json so stdout stays parseable
+        (err if json_out else out).print(profile.report(prof), markup=False, soft_wrap=True)
 
 
 def scan_footer(projects: int, seconds: float) -> str:
