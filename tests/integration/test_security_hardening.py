@@ -56,7 +56,20 @@ def test_repo_fsmonitor_is_never_run(tmp_path: Path, index: Index) -> None:
 
     def git(*args: str) -> None:
         subprocess.run(  # noqa: S603 - fixed argv, no shell
-            ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-C", str(repo), *args],  # noqa: S607
+            [  # noqa: S607
+                "git",
+                "-c",
+                "gc.auto=0",
+                "-c",
+                "maintenance.auto=false",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "-C",
+                str(repo),
+                *args,
+            ],
             check=True,
             capture_output=True,
             timeout=30,

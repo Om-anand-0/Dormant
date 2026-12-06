@@ -67,7 +67,19 @@ def dormant_module(
 def git(cwd: Path, *args: str) -> str:
     """Run git with a fixed identity and a 2020 commit date."""
     out = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],  # noqa: S607
+        # Disable auto gc/maintenance: it races tests walking the repo (macOS maintenance.lock).
+        [  # noqa: S607
+            "git",
+            "-c",
+            "gc.auto=0",
+            "-c",
+            "maintenance.auto=false",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            *args,
+        ],
         cwd=cwd,
         env={**os.environ, **GIT_ENV},
         capture_output=True,

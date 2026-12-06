@@ -35,7 +35,19 @@ def test_git_commit_time_wins_when_newer(tmp_path: Path) -> None:
         "GIT_AUTHOR_DATE": f"@{int(NEWEST)}",
         "GIT_COMMITTER_DATE": f"@{int(NEWEST)}",
     }
-    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    git = [
+        "git",
+        "-C",
+        str(tmp_path),
+        "-c",
+        "gc.auto=0",
+        "-c",
+        "maintenance.auto=false",
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+    ]
     for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "x"]):
         subprocess.run([*git, *args], check=True, env=env)  # noqa: S603
     os.utime(tmp_path / "a.py", (OLD, OLD))

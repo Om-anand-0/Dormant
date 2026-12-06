@@ -118,7 +118,19 @@ def test_committed_dist_is_tracked(tmp_path: Path) -> None:
     make_node_project(tmp_path)
     _write(tmp_path / "dist" / "bundle.js")
     _write(tmp_path / ".gitignore", b"node_modules/\n")
-    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    git = [
+        "git",
+        "-C",
+        str(tmp_path),
+        "-c",
+        "gc.auto=0",
+        "-c",
+        "maintenance.auto=false",
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+    ]
     subprocess.run([*git, "init", "-q"], check=True)  # noqa: S603
     subprocess.run([*git, "add", "."], check=True)  # noqa: S603
     subprocess.run([*git, "commit", "-qm", "init"], check=True)  # noqa: S603
