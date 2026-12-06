@@ -434,17 +434,23 @@ def test_read_only_entries_are_removed(node_project: Fixture, index: Index) -> N
 
 
 @windows_only
-def test_refuses_junction_inside_target(
+def test_junction_inside_target_round_trips(
     node_project: Fixture, tmp_path: Path, index: Index
 ) -> None:
     import _winapi
 
     outside = tmp_path / "outside_dir"
     outside.mkdir()
-    _winapi.CreateJunction(str(outside), str(node_project.target / "junc"))
-    with pytest.raises(UnsafePathError, match="junction"):
-        hibernate(node_project.target, node_project.project_root, "dependencies", index=index)
-    assert index.all() == []
+    (outside / "keep.txt").write_text("keep me")
+    junc = node_project.target / "junc"
+    _winapi.CreateJunction(str(outside), str(junc))
+    hibernate(node_project.target, node_project.project_root, "dependencies", index=index)
+    assert not os.path.lexists(node_project.target)
+    assert (outside / "keep.txt").read_text() == "keep me"  # not followed on delete
+    wake(node_project.target, index=index)
+    assert junc.is_junction()
+    assert junc.samefile(outside)
+    assert (junc / "keep.txt").read_text() == "keep me"
 
 
 # --- safe_remove ----------------------------------------------------------------------------
