@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -9,28 +10,49 @@ from dormant import update
 from dormant.cli import app
 from dormant.errors import UpdateError
 
-
-@pytest.fixture
-def on_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(update.shutil, "which", lambda name: f"/bin/{name}")
+EXE = ".exe" if sys.platform == "win32" else ""
 
 
-@pytest.mark.usefixtures("on_path")
+def _fake_tool(folder: Path, name: str) -> Path:
+    folder.mkdir(exist_ok=True)
+    exe = folder / (name + EXE)
+    exe.write_text("")
+    exe.chmod(0o755)
+    return exe
+
+
 @pytest.mark.parametrize(
-    ("receipt", "argv"),
+    ("receipt", "args"),
     [
-        ("uv-receipt.toml", ["/bin/uv", "tool", "upgrade", "dormant"]),
-        ("pipx_metadata.json", ["/bin/pipx", "upgrade", "dormant"]),
+        ("uv-receipt.toml", ["uv", "tool", "upgrade", "dormant"]),
+        ("pipx_metadata.json", ["pipx", "upgrade", "dormant"]),
     ],
 )
-def test_detects_tool_installs(tmp_path: Path, receipt: str, argv: list[str]) -> None:
+def test_detects_tool_installs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: str, args: list[str]
+) -> None:
+    bin_dir = tmp_path / "bin"
+    _fake_tool(bin_dir, args[0])
+    monkeypatch.setenv("PATH", str(bin_dir))
     (tmp_path / receipt).write_text("")
-    assert update.upgrade_command(tmp_path) == argv
+    argv = update.upgrade_command(tmp_path)
+    assert Path(argv[0]).parent == bin_dir
+    assert argv[1:] == args[1:]
+
+
+def test_ignores_tool_in_current_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    planted = tmp_path / "repo"
+    _fake_tool(planted, "uv")  # e.g. a uv.exe committed to a cloned repo
+    monkeypatch.chdir(planted)
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", str(tmp_path / "empty")]))
+    (tmp_path / "uv-receipt.toml").write_text("")
+    with pytest.raises(UpdateError, match="not on PATH"):
+        update.upgrade_command(tmp_path)
 
 
 def test_tool_missing_from_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "uv-receipt.toml").write_text("")
-    monkeypatch.setattr(update.shutil, "which", lambda name: None)
+    monkeypatch.setattr(update.shutil, "which", lambda name, path=None: None)
     with pytest.raises(UpdateError, match="uv is not on PATH"):
         update.upgrade_command(tmp_path)
 

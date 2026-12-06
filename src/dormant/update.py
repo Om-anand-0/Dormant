@@ -7,6 +7,7 @@ Dormant itself makes no network request (invariant 8): it runs the user's own
 import importlib.metadata
 import importlib.util
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -29,8 +30,16 @@ def _is_editable() -> bool:
 
 
 def _tool(name: str, *args: str) -> list[str]:
-    exe = shutil.which(name)
-    if exe is None:
+    """Find ``name`` on PATH only, never in the current directory (CWE-427).
+
+    On Windows ``shutil.which`` searches the current directory first, so ``dormant
+    update`` run inside a cloned repo could execute a planted ``uv.exe``. Only a hit
+    in one of PATH's own absolute directories is accepted.
+    """
+    dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep) if Path(d).is_absolute()]
+    exe = shutil.which(name, path=os.pathsep.join(dirs))
+    allowed = {os.path.normcase(os.path.abspath(d)) for d in dirs}  # noqa: PTH100
+    if exe is None or os.path.normcase(os.path.dirname(os.path.abspath(exe))) not in allowed:  # noqa: PTH100, PTH120
         raise UpdateError(f"Dormant was installed with {name}, but {name} is not on PATH")
     return [exe, *args]
 
