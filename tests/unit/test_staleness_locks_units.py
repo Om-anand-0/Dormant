@@ -56,6 +56,31 @@ def test_in_use_by_cwd(tmp_path: Path) -> None:
         proc.wait()
 
 
+def test_own_ancestors_do_not_count(tmp_path: Path) -> None:
+    # A parent sitting in the project (a shell, uv, or the Windows venv launcher) starts
+    # the real interpreter elsewhere; that parent is Dormant's own chain, not a user.
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    child = tmp_path / "child.py"
+    child.write_text(
+        "import sys; from pathlib import Path; from dormant import locks\n"
+        "print(locks.in_use(Path(sys.argv[1])))\n"
+    )
+    parent = tmp_path / "parent.py"
+    parent.write_text(
+        "import subprocess, sys\n"
+        "subprocess.run([sys.executable, *sys.argv[1:3]], cwd=sys.argv[3], check=True)\n"
+    )
+    result = subprocess.run(  # noqa: S603 - fixed argv built from tmp_path
+        [sys.executable, str(parent), str(child), str(proj), str(tmp_path)],
+        cwd=proj,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == "False"
+
+
 def test_inside_prefix_is_path_aware() -> None:
     snap = locks.ProcessSnapshot((os.path.normcase(os.path.abspath("proj-two")),))  # noqa: PTH100
     assert not locks.in_use(Path("proj"), snap)
