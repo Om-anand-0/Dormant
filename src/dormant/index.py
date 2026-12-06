@@ -4,7 +4,9 @@ import json
 import logging
 import os
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from types import TracebackType
@@ -75,6 +77,33 @@ _COLUMNS = (
     "id, project_root, target, kind, archive_path, checksum, source_bytes, "
     "archive_bytes, created_at, format_version, state, reinstall, lockfile"
 )
+
+
+@dataclass(frozen=True, slots=True)
+class MonthHistory:
+    """Archives created in one calendar month (local time), and where they stand now."""
+
+    month: str  # YYYY-MM
+    hibernated: int
+    freed_bytes: int  # source minus archive bytes of rows still hibernated or purged
+    woken: int  # rows from this month that have since been restored
+
+
+def history(records: Iterable[ArchiveRecord]) -> list[MonthHistory]:
+    """Group records by creation month, newest month first.
+
+    The index stores no wake timestamp, so ``woken`` counts by the month the archive was made.
+    """
+    rows: dict[str, list[int]] = {}
+    for r in records:
+        month = datetime.fromtimestamp(r.created_at).strftime("%Y-%m")
+        acc = rows.setdefault(month, [0, 0, 0])
+        acc[0] += 1
+        if r.state in (ArchiveState.ACTIVE, ArchiveState.PURGED):
+            acc[1] += r.source_bytes - r.archive_bytes
+        elif r.state == ArchiveState.RESTORED:
+            acc[2] += 1
+    return [MonthHistory(m, *rows[m]) for m in sorted(rows, reverse=True)]
 
 
 def _key(path: Path) -> str:

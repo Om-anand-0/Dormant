@@ -33,7 +33,7 @@ from dormant import platform as _platform
 from dormant import update as update_mod
 from dormant.errors import DormantError
 from dormant.hibernation import Action, Op
-from dormant.index import ArchiveRecord, ArchiveState, Index
+from dormant.index import ArchiveRecord, ArchiveState, Index, MonthHistory, history
 from dormant.survey import Row, survey
 from dormant.units import format_size, parse_duration
 
@@ -446,14 +446,49 @@ def wake(
 
 @app.command()
 @_guard
-def status(json_out: JsonOpt = False) -> None:
+def status(
+    json_out: JsonOpt = False,
+    show_history: Annotated[
+        bool, typer.Option("--history", help="Show space freed per month instead.")
+    ] = False,
+) -> None:
     """Show hibernated and purged projects, archive sizes and total space saved."""
     with Index(config.index_path()) as index:
         records = index.all()
-    if json_out:
+    if show_history:
+        _print_history(history(records), json_out=json_out)
+    elif json_out:
         _write_json(_status_json(records))
     else:
         _print_status(records)
+
+
+def _print_history(months: Sequence[MonthHistory], *, json_out: bool) -> None:
+    if json_out:
+        _write_json(
+            [
+                {
+                    "month": m.month,
+                    "hibernated": m.hibernated,
+                    "freed_bytes": m.freed_bytes,
+                    "woken": m.woken,
+                }
+                for m in months
+            ]
+        )
+        return
+    table = Table("Month", "Hibernated", "Freed", "Woken")
+    for m in months:
+        table.add_row(m.month, str(m.hibernated), format_size(m.freed_bytes), str(m.woken))
+    if months:
+        table.add_section()
+        table.add_row(
+            "Total",
+            str(sum(m.hibernated for m in months)),
+            format_size(sum(m.freed_bytes for m in months)),
+            str(sum(m.woken for m in months)),
+        )
+    out.print(table)
 
 
 def _status_json(records: Sequence[ArchiveRecord]) -> dict[str, object]:

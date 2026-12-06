@@ -333,3 +333,34 @@ def test_tiny_target_skipped_by_default(node_project: Fixture, dormant_data_dir:
     assert "min_archive_size" in nm["reason"]
     assert snapshot(node_project.target) == before
     assert not (root / ".dormant").exists()
+
+
+def test_status_history(tmp_path: Path) -> None:
+    from dataclasses import replace
+    from datetime import datetime
+
+    from dormant import config
+    from dormant.index import ArchiveRecord, Index
+
+    rec = ArchiveRecord(
+        id="a1",
+        project_root=tmp_path / "p",
+        target=tmp_path / "p" / "node_modules",
+        kind="dependencies",
+        archive_path=tmp_path / "a.tar.zst",
+        checksum="ab" * 32,
+        source_bytes=1000,
+        archive_bytes=400,
+        created_at=datetime(2026, 3, 10).timestamp(),
+        format_version=1,
+        state=ArchiveState.ACTIVE,
+    )
+    with Index(config.index_path()) as index:
+        index.add(rec)
+        index.add(replace(rec, id="a2", state=ArchiveState.RESTORED))
+    data = run_json("status", "--history")
+    assert data == [{"month": "2026-03", "hibernated": 2, "freed_bytes": 600, "woken": 1}]
+    table = run("status", "--history").output
+    assert "2026-03" in table
+    assert "Total" in table
+    assert "projects" in _status()

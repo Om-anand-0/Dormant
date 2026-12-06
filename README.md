@@ -123,7 +123,7 @@ dormant status
 | `dormant scan [PATH]` | List projects, their reclaimable folders, sizes and last activity (`--profile` shows where the time goes) |
 | `dormant hibernate [PATH]` | Archive and remove folders in stale projects (shows a preview and asks first unless `--yes`) |
 | `dormant wake [PATH]` | Restore everything hibernated in a project |
-| `dormant status` | Show hibernated projects, archive sizes and total space saved |
+| `dormant status` | Show hibernated projects, archive sizes and total space saved (`--history` for space freed per month) |
 | `dormant prune` | Delete archives whose project no longer exists |
 | `dormant hook SHELL` | Print the hook snippet for `zsh`, `bash`, `fish` or `powershell` |
 | `dormant tui` | Interactive picker (install with `dormant[tui]`) |
