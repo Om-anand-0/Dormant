@@ -67,6 +67,25 @@ def plan(
     return actions
 
 
+_SKIP_CATEGORIES = (
+    ("in use", "in use"),
+    ("git-tracked", "git-tracked"),
+    ("min_archive_size", "too small"),
+    ("hard links", "hard-linked"),
+)
+
+
+def skip_breakdown(actions: Iterable[Action]) -> dict[str, int]:
+    """Count skipped actions by short reason category (unknown reasons are "other")."""
+    counts: dict[str, int] = {}
+    for a in actions:
+        if a.op is not Op.SKIP:
+            continue
+        label = next((c for key, c in _SKIP_CATEGORIES if key in a.reason), "other")
+        counts[label] = counts.get(label, 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
+
+
 def _decide(
     a: Action,
     in_use: bool,

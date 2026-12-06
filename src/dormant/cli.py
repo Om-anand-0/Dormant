@@ -111,15 +111,23 @@ def scan(
     ] = False,
 ) -> None:
     """List projects, their reclaimable folders, sizes and last activity."""
+    started = time.perf_counter()
     max_age = _parse_older(older)
     kinds = _parse_kinds(kind)
     _warn_wsl(path)
     settings = config.load_settings()
     rows = survey(path, kinds, max_age, settings.ignore)
     if json_out:
-        _write_json([_row_json(r) for r in rows])
+        _write_json([_row_json(r) for r in rows])  # bare list: no room for elapsed time
     else:
         _print_table(rows, Path(path).absolute(), 0 if show_all else settings.min_archive_size)
+        out.print(scan_footer(len(rows), time.perf_counter() - started))
+
+
+def scan_footer(projects: int, seconds: float) -> str:
+    """The line printed under the scan table."""
+    noun = "project" if projects == 1 else "projects"
+    return f"Scanned {projects} {noun} in {seconds:.1f} s"
 
 
 def _write_json(data: object) -> None:
@@ -246,6 +254,7 @@ def hibernate(
     Caches are deleted, dependencies and build output are archived. Projects in use
     and folders with git-tracked files are skipped.
     """
+    started = time.perf_counter()
     settings = config.load_settings()
     max_age = _parse_older(older) or settings.older_than
     kinds = _parse_kinds(kind)
@@ -266,7 +275,7 @@ def hibernate(
     if json_out:
         _write_json(_hibernate_json(actions, {a: (s, e) for a, s, e in results}, dry_run=False))
     else:
-        _print_summary(actions, statuses)
+        _print_summary(actions, statuses, time.perf_counter() - started)
     raise typer.Exit(_hibernate_exit(statuses, interrupted=len(results) < len(todo)))
 
 
@@ -376,13 +385,19 @@ def _print_plan(actions: Sequence[Action], base: Path) -> None:
     out.print(f"Would free about {format_size(total)}.")
 
 
-def _print_summary(actions: Sequence[Action], statuses: dict[Action, str]) -> None:
+def _print_summary(
+    actions: Sequence[Action], statuses: dict[Action, str], seconds: float = 0.0
+) -> None:
     if not statuses:
         return
     s = _summary(actions, statuses)
+    why = hibernation.skip_breakdown(actions)
+    skipped = f"{s['skipped']} skipped"
+    if why:
+        skipped += ": " + ", ".join(f"{n} {label}" for label, n in why.items())
     out.print(
         f"Freed {format_size(s['freed_bytes'])}: {s['archived']} archived, {s['purged']} purged, "
-        f"{s['deleted']} deleted, {s['skipped']} skipped, {s['failed']} failed."
+        f"{s['deleted']} deleted, {skipped}, {s['failed']} failed in {seconds:.1f} s."
     )
 
 
