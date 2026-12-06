@@ -13,7 +13,7 @@
 
 </div>
 
-> **Status: pre-alpha.** Dormant is under active development and not yet ready for daily use. Follow the [roadmap](#roadmap) or watch the repo for the v0.1 release.
+> **Status: beta.** Dormant is released on [PyPI](https://pypi.org/project/dormant/) and the VS Code Marketplace, and is being dogfooded before v1.0. Until then, CLI flags and `--json` output may still change between minor versions. See the [roadmap](#roadmap).
 
 ## Why
 
@@ -42,6 +42,20 @@ uv tool install dormant
 
 # or
 pipx install dormant
+```
+
+### Updating
+
+```bash
+dormant update
+```
+
+It upgrades Dormant with the tool that installed it (`uv tool`, `pipx` or `pip`) and asks first; pass `--yes` to skip the prompt. `dormant update` arrived in 0.1.1, so to get off 0.1.0 run the upgrade yourself once:
+
+```bash
+uv tool upgrade dormant   # if you used uv
+pipx upgrade dormant      # if you used pipx
+pip install --upgrade dormant
 ```
 
 Then add the hook for your shell so projects wake up automatically:
@@ -193,10 +207,12 @@ Those delete folders and you reinstall by hand. Dormant archives them and restor
 
 ## Roadmap
 
-- [ ] v0.1: scan, hibernate and wake for Node and Python; zsh and bash hooks
-- [ ] Remaining 8 ecosystems, Windows hardening, `prune`
-- [ ] Textual TUI, fish hook
-- [ ] v1.0: PowerShell hook, VS Code extension
+- [x] Scan, hibernate and wake for Node and Python; zsh and bash hooks
+- [x] All 10 ecosystems, Windows hardening, `prune`
+- [x] Textual TUI, fish hook
+- [x] PowerShell hook, VS Code extension (all of the above shipped in v0.1.0)
+- [x] `dormant update`, Windows junction support (v0.1.1)
+- [ ] v1.0: stable CLI flags, `--json` output and archive format after dogfooding
 - [ ] Scoop, winget and Homebrew packages
 
 ## Contributing
