@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: Dormant.Dormant
+PackageVersion: 0.1.1
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: dormant.exe
+    PortableCommandAlias: dormant
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://example.invalid/TODO-dormant-windows-x64.zip # TODO: GitHub Release asset URL
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000 # TODO: real sha256
+ManifestType: installer
+ManifestVersion: 1.6.0

@@ -1,0 +1,16 @@
+name: Packaging check
+
+on:
+  pull_request:
+    paths: ["packaging/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ruby -c packaging/homebrew/dormant.rb
+      - run: python3 -c "import json; json.load(open('packaging/scoop/dormant.json'))"

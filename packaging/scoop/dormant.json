@@ -1,0 +1,19 @@
+{
+    "version": "0.1.1",
+    "description": "Archive stale dependency and build folders (node_modules, .venv, target/) and restore them on demand",
+    "homepage": "https://github.com/Om-anand-0/Dormant",
+    "license": "MIT",
+    "depends": "python",
+    "installer": {
+        "script": [
+            "python -m venv \"$dir\\venv\"",
+            "& \"$dir\\venv\\Scripts\\python.exe\" -m pip install --quiet --disable-pip-version-check \"dormant==$version\""
+        ]
+    },
+    "bin": "venv\\Scripts\\dormant.exe",
+    "checkver": {
+        "url": "https://pypi.org/pypi/dormant/json",
+        "jsonpath": "$.info.version"
+    },
+    "autoupdate": {}
+}
