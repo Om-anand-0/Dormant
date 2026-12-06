@@ -36,7 +36,19 @@ def _assert_untouched(fx: Fixture, before: dict[str, object], index: Index) -> N
 
 
 def _git(cwd: Path, *args: str) -> None:
-    base = ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+    base = [
+        "git",
+        "-c",
+        "gc.auto=0",
+        "-c",
+        "maintenance.auto=false",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "user.name=t",
+        "-c",
+        "commit.gpgsign=false",
+    ]
     subprocess.run([*base, *args], cwd=cwd, check=True, capture_output=True)  # noqa: S603
 
 
