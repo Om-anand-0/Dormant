@@ -1,0 +1,63 @@
+name: Update E2E
+
+# Real installs, real network: kept out of the normal suite (invariant 8).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+  pull_request:
+    paths:
+      - src/dormant/update.py
+      - .github/workflows/update-e2e.yml
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: ${{ matrix.os }} / ${{ matrix.method }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        method: [uv, pipx, pip]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install dormant 0.1.1
+        run: |
+          case "${{ matrix.method }}" in
+            uv)
+              uv tool install dormant==0.1.1
+              echo "$(uv tool dir --bin)" >> "$GITHUB_PATH" ;;
+            pipx)
+              python -m pip install --user pipx
+              python -m pipx install dormant==0.1.1
+              echo "$(python -m pipx environment --value PIPX_BIN_DIR)" >> "$GITHUB_PATH" ;;
+            pip)
+              python -m venv "$RUNNER_TEMP/venv"
+              bindir="$RUNNER_TEMP/venv/bin"; [ -d "$bindir" ] || bindir="$RUNNER_TEMP/venv/Scripts"
+              "$bindir/python" -m pip install dormant==0.1.1
+              echo "$bindir" >> "$GITHUB_PATH" ;;
+          esac
+
+      - name: Run dormant update --yes
+        run: |
+          dormant --version
+          dormant update --yes 2>&1 | tee update.log
+          grep -qi "${{ matrix.method == 'pip' && 'pip' || matrix.method }}" update.log
+
+      - name: Update again (already latest) keeps the dormant command
+        run: |
+          dormant update --yes
+          dormant --version
+
+      - name: Check version is not older than 0.1.1
+        run: |
+          v="$(dormant --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+          echo "version: $v"
+          [ "$(printf '%s\n0.1.1\n' "$v" | sort -V | head -1)" = "0.1.1" ]
