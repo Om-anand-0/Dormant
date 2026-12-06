@@ -4,6 +4,7 @@ import functools
 import json
 import logging
 import re
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -18,6 +19,7 @@ from rich.table import Table
 
 from dormant import __version__, archiver, config, hibernation, hooks, marker, prune, wakecmd
 from dormant import platform as _platform
+from dormant import update as update_mod
 from dormant.errors import DormantError
 from dormant.hibernation import Action, Op
 from dormant.index import ArchiveRecord, ArchiveState, Index
@@ -583,6 +585,26 @@ def tui(
         err.print(r"Install the TUI with: pip install 'dormant\[tui]'")
         raise typer.Exit(1) from None
     tui_app.run(path or Path.home(), max_age, config.load_settings().compression_level)
+
+
+# --- update ------------------------------------------------------------------------------
+
+
+@app.command()
+@_guard
+def update(yes: YesOpt = False) -> None:
+    """Upgrade Dormant with the tool that installed it (uv, pipx or pip)."""
+    cmd = update_mod.upgrade_command()
+    out.print(f"dormant {__version__}; will run: {escape(' '.join(cmd))}")
+    if not yes:
+        _confirm("Upgrade Dormant?")
+    # Runs the user's own package manager (invariant 8); its output goes straight to the
+    # terminal. On Windows it may fail to replace dormant.exe while this process holds it.
+    code = subprocess.run(cmd, check=False).returncode  # noqa: S603 - fixed argv, no shell
+    if code != 0:
+        err.print(f"[red]error:[/red] upgrade failed (exit {code}); nothing else was changed")
+        raise typer.Exit(1)
+    out.print("Dormant is up to date. Run `dormant --version` to see the new version.")
 
 
 # --- hook --------------------------------------------------------------------------------

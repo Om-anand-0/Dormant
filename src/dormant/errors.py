@@ -37,3 +37,7 @@ class ConfigError(DormantError):
     """``config.toml`` is malformed. The message names the key."""
 
     exit_code: ClassVar[int] = 2
+
+
+class UpdateError(DormantError):
+    """Dormant can't work out how to upgrade itself."""
