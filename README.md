@@ -185,6 +185,11 @@ compression_level = 3
 
 # Skip folders smaller than this: the archive would not save space
 min_archive_size = "1MB"
+
+# Optional: keep the archive store under this size. `dormant prune` then drops the
+# oldest dependency archives whose project still has a lockfile; those folders are
+# reinstalled on wake instead of restored. Build archives are never dropped.
+# max_store_size = "20GB"
 ```
 
 To exclude one project, add an empty `.dormantignore` file to its root.

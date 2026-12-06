@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dormant scan --profile` shows where scan time goes and the five slowest projects.
 - `dormant doctor` prints diagnostics (version, Python, OS, install method, data folder, index, git) to paste into bug reports; `--json` is supported.
 - `dormant status --history` shows, per month, how many archives were made, the space they freed and how many have since been woken.
+- `dormant prune` can keep the archive store under an opt-in size limit (`max_store_size` in config, or `--max-store-size`): it turns the oldest dependency archives whose project still has a lockfile into reinstall-on-wake records. Build archives and anything without a lockfile are never dropped.
 
 ### Changed
 

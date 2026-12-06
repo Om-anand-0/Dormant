@@ -35,7 +35,7 @@ from dormant.errors import DormantError
 from dormant.hibernation import Action, Op
 from dormant.index import ArchiveRecord, ArchiveState, Index, MonthHistory, history
 from dormant.survey import Row, survey
-from dormant.units import format_size, parse_duration
+from dormant.units import format_size, parse_duration, parse_size
 
 logger = logging.getLogger(__name__)
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -563,32 +563,81 @@ def prune_cmd(
             "(reinstalled by hand)."
         ),
     ] = None,
+    max_store_size: Annotated[
+        str | None,
+        typer.Option(
+            help="Also shrink the archive store to this size (default: config max_store_size) "
+            "by converting the oldest dependency archives that have a lockfile to "
+            "reinstall-on-wake. Build archives are never touched."
+        ),
+    ] = None,
     yes: YesOpt = False,
     json_out: JsonOpt = False,
 ) -> None:
     """Delete archives nobody needs: missing projects, stale archives.
 
     Never deletes the only copy of hibernated data while its project folder exists:
-    an archive whose folder is still missing is kept, however old.
+    an archive whose folder is still missing is kept, however old. With a store size
+    limit, an archive is dropped only if its folder can be reinstalled from a lockfile.
     """
     max_age = _parse_older(older)
+    limit = _parse_store_limit(max_store_size)
     with Index(config.index_path()) as index:
         found = prune.candidates(index, max_age)
+        store = (
+            None
+            if limit is None
+            else prune.plan_store_limit(index, limit, frozenset(c.record.id for c in found))
+        )
         if json_out and not yes:
-            _write_json(_prune_json(found, {}, dry_run=True))
+            _write_json(_prune_json(found, {}, store, {}, dry_run=True))
             return
         if not json_out:
-            _print_prune_plan(found)
-            if found and not yes:
-                _confirm(f"Delete {len(found)} archive(s)?")
+            _print_prune_plan(found, store)
+            n = len(found) + (len(store.conversions) if store else 0)
+            if n and not yes:
+                _confirm(f"Apply {n} change(s)?")
         results = _run_prune(found, index)
+        converted = _run_conversions(store, index)
     if json_out:
-        _write_json(_prune_json(found, results, dry_run=False))
-    elif results:
-        freed = sum(n for n, e in results.values() if not e)
-        out.print(f"Deleted {sum(not e for _, e in results.values())}, freed {format_size(freed)}.")
-    failed = sum(bool(e) for _, e in results.values())
-    raise typer.Exit(0 if not failed else (1 if failed == len(results) else 4))
+        _write_json(_prune_json(found, results, store, converted, dry_run=False))
+    elif results or converted:
+        freed = sum(n for n, e in [*results.values(), *converted.values()] if not e)
+        done = sum(not e for _, e in [*results.values(), *converted.values()])
+        out.print(f"Applied {done}, freed {format_size(freed)}.")
+    failed = sum(bool(e) for _, e in [*results.values(), *converted.values()])
+    total = len(results) + len(converted)
+    if failed:
+        raise typer.Exit(1 if failed == total else 4)
+    if store and store.shortfall:
+        err.print(
+            f"[yellow]still {format_size(store.shortfall)} over the limit:[/yellow] "
+            "no more archives can be dropped safely (build output and projects without a "
+            "lockfile are kept)"
+        )
+        raise typer.Exit(4)
+
+
+def _parse_store_limit(flag: str | None) -> int | None:
+    if flag is None:
+        return config.load_settings().max_store_size
+    try:
+        return parse_size(flag)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--max-store-size") from exc
+
+
+def _run_conversions(store: prune.StorePlan | None, index: Index) -> dict[str, tuple[int, str]]:
+    results: dict[str, tuple[int, str]] = {}
+    for conv in store.conversions if store else ():
+        rec = conv.record
+        try:
+            results[rec.id] = (prune.convert(conv, index=index), "")
+        except (DormantError, OSError) as exc:
+            err.print(f"[red]failed:[/red] {escape(str(rec.archive_path))}: {exc}")
+            results[rec.id] = (0, str(exc))
+        marker.update(rec.project_root, index)
+    return results
 
 
 def _run_prune(found: Sequence[prune.Candidate], index: Index) -> dict[str, tuple[int, str]]:
@@ -605,7 +654,12 @@ def _run_prune(found: Sequence[prune.Candidate], index: Index) -> dict[str, tupl
 
 
 def _prune_json(
-    found: Sequence[prune.Candidate], results: dict[str, tuple[int, str]], *, dry_run: bool
+    found: Sequence[prune.Candidate],
+    results: dict[str, tuple[int, str]],
+    store: prune.StorePlan | None,
+    converted: dict[str, tuple[int, str]],
+    *,
+    dry_run: bool,
 ) -> dict[str, object]:
     items = []
     for c in found:
@@ -620,20 +674,57 @@ def _prune_json(
                 "error": error or None,
             }
         )
-    freed_total = sum(n for n, e in results.values() if not e)
-    return {"dry_run": dry_run, "items": items, "freed_bytes": freed_total}
+    freed_total = sum(n for n, e in [*results.values(), *converted.values()] if not e)
+    data: dict[str, object] = {"dry_run": dry_run, "items": items, "freed_bytes": freed_total}
+    if store is not None:  # additive: only present when a store limit is in effect
+        data["store_limit"] = {
+            "limit_bytes": store.limit,
+            "total_bytes": store.total,
+            "shortfall_bytes": store.shortfall,
+            "reinstall_on_wake": [
+                {
+                    **_record_json(c.record),
+                    "project_root": str(c.record.project_root),
+                    "reinstall": list(c.reinstall.argv()),
+                    "status": _conv_status(converted.get(c.record.id), dry_run),
+                }
+                for c in store.conversions
+            ],
+        }
+    return data
 
 
-def _print_prune_plan(found: Sequence[prune.Candidate]) -> None:
-    if not found:
+def _conv_status(result: tuple[int, str] | None, dry_run: bool) -> str:
+    if dry_run or result is None:
+        return "planned"
+    return "failed" if result[1] else "converted"
+
+
+def _print_prune_plan(found: Sequence[prune.Candidate], store: prune.StorePlan | None) -> None:
+    if found:
+        table = Table("Project", "Target", "Archive", "Reason")
+        for c in found:
+            r = c.record
+            size = format_size(r.archive_bytes) if r.archive_path else "-"
+            table.add_row(str(r.project_root), r.target.name, size, c.reason)
+        out.print(table)
+    if store and store.conversions:
+        table = Table("Project", "Target", "Frees", "Wake will run")
+        for conv in store.conversions:
+            r = conv.record
+            table.add_row(
+                str(r.project_root),
+                r.target.name,
+                format_size(r.archive_bytes),
+                escape(" ".join(conv.reinstall.argv())),
+            )
+        out.print(
+            f"Store is {format_size(store.total)}, limit {format_size(store.limit)}. "
+            "These archives become reinstall-on-wake (the lockfile rebuilds them):"
+        )
+        out.print(table)
+    if not found and not (store and store.conversions):
         out.print("Nothing to prune.")
-        return
-    table = Table("Project", "Target", "Archive", "Reason")
-    for c in found:
-        r = c.record
-        size = format_size(r.archive_bytes) if r.archive_path else "-"
-        table.add_row(str(r.project_root), r.target.name, size, c.reason)
-    out.print(table)
 
 
 # --- tui ---------------------------------------------------------------------------------

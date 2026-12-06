@@ -18,6 +18,7 @@ DATA_DIR_ENV = "DORMANT_DATA_DIR"
 CONFIG_NAME = "config.toml"
 
 _T = TypeVar("_T")
+_U = TypeVar("_U")
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +31,8 @@ class Settings:
     compression_level: int = 3
     # Below this, the archive's own headers can outweigh the space it frees.
     min_archive_size: int = 1024**2
+    # Opt-in cap on active archive bytes; None = off. Enforced only by ``prune``.
+    max_store_size: int | None = None
 
 
 def data_path() -> Path:
@@ -109,12 +112,13 @@ def load_settings() -> Settings:
         min_archive_size=_parsed(
             doc, "min_archive_size", parse_size, defaults.min_archive_size, path
         ),
+        max_store_size=_parsed(doc, "max_store_size", parse_size, None, path),
     )
 
 
 def _parsed(
-    doc: dict[str, object], key: str, parse: Callable[[str], _T], default: _T, path: Path
-) -> _T:
+    doc: dict[str, object], key: str, parse: Callable[[str], _T], default: _U, path: Path
+) -> _T | _U:
     value = doc.get(key)
     if value is None:
         return default
