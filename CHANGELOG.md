@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 
 - `dormant scan` shows how long the scan took, and `dormant hibernate` shows the elapsed time and why folders were skipped (too small, in use, git-tracked, hard-linked).
@@ -63,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Git runs with the repository's `core.fsmonitor` and signature-verification programs overridden, so a cloned repo's config can't make Dormant run a program.
 - The `.dormant/` marker and `.git/info/exclude` are never written through a symlink or junction.
 
-[Unreleased]: https://github.com/Om-anand-0/Dormant/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Om-anand-0/Dormant/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Om-anand-0/Dormant/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Om-anand-0/Dormant/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Om-anand-0/Dormant/releases/tag/v0.1.0
