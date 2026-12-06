@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `dormant scan` shows how long the scan took, and `dormant hibernate` shows the elapsed time and why folders were skipped (too small, in use, git-tracked, hard-linked).
+
 ### Fixed
 
 - On Windows, `dormant update` no longer fails because the running `dormant.exe` can't be replaced: it is moved aside during the upgrade and put back if the installer fails or leaves it untouched.
