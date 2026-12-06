@@ -6,6 +6,7 @@ import subprocess
 from collections.abc import Iterable
 from pathlib import Path
 
+from dormant import profile
 from dormant.platform import GIT_SAFE_CONFIG, long_path
 from dormant.scanner import GIT_TIMEOUT, in_git_repo, is_link
 
@@ -26,7 +27,10 @@ def last_activity(project_root: Path, exclude: Iterable[Path] = ()) -> float:
     Returns:
         A POSIX timestamp, or 0.0 if nothing was found.
     """
-    return max(_git_commit_time(project_root), _newest_mtime(project_root, exclude))
+    with profile.timed("staleness: git log", project_root):
+        git = _git_commit_time(project_root)
+    with profile.timed("staleness: file mtimes", project_root):
+        return max(git, _newest_mtime(project_root, exclude))
 
 
 def _git_commit_time(root: Path) -> float:

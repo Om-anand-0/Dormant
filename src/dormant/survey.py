@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 
-from dormant import locks, scanner, staleness
+from dormant import locks, profile, scanner, staleness
 from dormant.detectors import Detector, load_detectors
 
 
@@ -44,9 +44,11 @@ def survey(
         Rows sorted by reclaimable bytes, largest first.
     """
     dets = load_detectors() if detectors is None else detectors
-    projects = list(scanner.scan(path, dets, ignore))
+    with profile.timed(profile.TOTAL):
+        projects = list(scanner.scan(path, dets, ignore))
     all_targets = [t.path for p in projects for t in p.targets]
-    snap = locks.snapshot()
+    with profile.timed("in-use check"):
+        snap = locks.snapshot()
     cutoff = time.time() - max_age.total_seconds() if max_age else None
     rows = []
     for p in projects:
@@ -57,5 +59,7 @@ def survey(
         active = staleness.last_activity(p.root, inside)
         if cutoff is not None and active >= cutoff:
             continue
-        rows.append(Row(replace(p, targets=targets), active, locks.in_use(p.root, snap)))
+        with profile.timed("in-use check", p.root):
+            busy = locks.in_use(p.root, snap)
+        rows.append(Row(replace(p, targets=targets), active, busy))
     return sorted(rows, key=lambda r: r.reclaimable, reverse=True)
