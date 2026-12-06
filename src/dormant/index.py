@@ -261,6 +261,23 @@ class Index:
         if cur.rowcount == 0:
             raise ArchiveNotFoundError(id)
 
+    def mark_purged(self, id: str, reinstall: tuple[str, ...], lockfile: str) -> None:
+        """Turn an ACTIVE record into the PURGED record ``hibernate --purge`` would write.
+
+        One transaction: the archive reference goes and the reinstall command arrives together.
+
+        Raises:
+            ArchiveNotFoundError: No ACTIVE record has this id.
+        """
+        with self._conn:
+            cur = self._conn.execute(
+                "UPDATE archives SET state = 'purged', archive_path = NULL, checksum = '', "
+                "archive_bytes = 0, reinstall = ?, lockfile = ? WHERE id = ? AND state = 'active'",
+                (json.dumps(list(reinstall)), lockfile, id),
+            )
+        if cur.rowcount == 0:
+            raise ArchiveNotFoundError(id)
+
     def delete(self, id: str) -> None:
         """Delete a record. Missing ids are ignored."""
         with self._conn:
