@@ -32,16 +32,25 @@ class Settings:
     min_archive_size: int = 1024**2
 
 
-def data_dir() -> Path:
-    """Return Dormant's data directory, creating it if needed.
+def data_path() -> Path:
+    """Return Dormant's data directory path without creating it.
 
     ``DORMANT_DATA_DIR`` overrides the platform default (used by tests).
 
     Returns:
-        The data directory.
+        The data directory path, which may not exist yet.
     """
     override = os.environ.get(DATA_DIR_ENV)
-    path = Path(override) if override else platformdirs.user_data_path("dormant", appauthor=False)
+    return Path(override) if override else platformdirs.user_data_path("dormant", appauthor=False)
+
+
+def data_dir() -> Path:
+    """Return Dormant's data directory, creating it if needed.
+
+    Returns:
+        The data directory.
+    """
+    path = data_path()
     path.mkdir(parents=True, exist_ok=True)
     return path
 

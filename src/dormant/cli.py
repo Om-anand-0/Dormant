@@ -28,6 +28,7 @@ from dormant import (
     prune,
     wakecmd,
 )
+from dormant import doctor as doctor_mod
 from dormant import platform as _platform
 from dormant import update as update_mod
 from dormant.errors import DormantError
@@ -643,6 +644,25 @@ def update(yes: YesOpt = False) -> None:
         err.print(f"[red]error:[/red] upgrade failed (exit {code}); nothing else was changed")
         raise typer.Exit(1)
     out.print("Dormant is up to date. Run `dormant --version` to see the new version.")
+
+
+# --- doctor ------------------------------------------------------------------------------
+
+
+@app.command()
+def doctor(json_out: JsonOpt = False) -> None:
+    """Print read-only diagnostics to paste into a bug report."""
+    report = doctor_mod.gather()
+    data = report.as_dict()
+    if json_out:
+        _write_json(data)
+        return
+    table = Table("check", "value", show_header=False)
+    for key, value in data.items():
+        if key in ("data_dir_free_bytes", "archive_bytes") and isinstance(value, int):
+            value = format_size(value)
+        table.add_row(key, escape(str(value)))
+    out.print(table)
 
 
 # --- hook --------------------------------------------------------------------------------

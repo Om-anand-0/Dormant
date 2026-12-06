@@ -46,6 +46,23 @@ def _tool(name: str, *args: str) -> list[str]:
     return [exe, *args]
 
 
+def install_method(prefix: Path | None = None) -> str:
+    """Name how the running Dormant was installed.
+
+    Args:
+        prefix: The environment Dormant runs in (default: ``sys.prefix``).
+
+    Returns:
+        ``"uv tool"``, ``"pipx"``, ``"source checkout"`` or ``"pip"``.
+    """
+    env = Path(sys.prefix) if prefix is None else prefix
+    if (env / "uv-receipt.toml").is_file():  # written by `uv tool install`
+        return "uv tool"
+    if (env / "pipx_metadata.json").is_file():  # written by `pipx install`
+        return "pipx"
+    return "source checkout" if _is_editable() else "pip"
+
+
 def upgrade_command(prefix: Path | None = None) -> list[str]:
     """Return the argv that upgrades the running Dormant install.
 
@@ -59,11 +76,12 @@ def upgrade_command(prefix: Path | None = None) -> list[str]:
         UpdateError: Running from a source checkout, or the installer is missing.
     """
     env = Path(sys.prefix) if prefix is None else prefix
-    if (env / "uv-receipt.toml").is_file():  # written by `uv tool install`
+    method = install_method(env)
+    if method == "uv tool":
         return _tool("uv", "tool", "upgrade", DIST)
-    if (env / "pipx_metadata.json").is_file():  # written by `pipx install`
+    if method == "pipx":
         return _tool("pipx", "upgrade", DIST)
-    if _is_editable():
+    if method == "source checkout":
         raise UpdateError("Dormant is running from a source checkout; update it with git pull")
     if importlib.util.find_spec("pip") is None:
         raise UpdateError(f"no pip in {env}; upgrade Dormant with the tool you installed it with")
