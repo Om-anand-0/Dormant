@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: Dormant.Dormant
+PackageVersion: 0.1.1
+PackageLocale: en-US
+Publisher: Om Anand
+PackageName: Dormant
+PackageUrl: https://github.com/Om-anand-0/Dormant
+License: MIT
+LicenseUrl: https://github.com/Om-anand-0/Dormant/blob/main/LICENSE
+ShortDescription: Archive stale dependency and build folders and restore them when you return to the project.
+Tags:
+  - cli
+  - developer-tools
+  - disk-space
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
