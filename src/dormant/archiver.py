@@ -34,6 +34,7 @@ FORMAT_VERSION = 1
 META_NAME = "meta.json"
 DATA_PREFIX = "data/"
 DIRLINK_KEY = "DORMANT.dirlink"  # pax header marking a directory symlink (Windows needs it)
+JUNCTION_KEY = "DORMANT.junction"  # pax header marking a Windows junction (also a dirlink)
 
 _ESTIMATED_RATIO = 0.4  # archive size / source size, a rough guess for free-space checks
 _SPACE_MARGIN = 1.5
@@ -58,6 +59,7 @@ class Entry:
     mtime: float
     path: str  # long-path form on disk, for reading
     stamp: tuple[int, int, int] = (0, 0, 0)  # (st_dev, st_ino, st_mtime_ns) at walk time
+    junction: bool = False  # a Windows junction, stored as a directory symlink
 
     def key(self) -> tuple[str, bytes, int, str]:
         """Return what verification compares against the archive's member list."""
@@ -191,19 +193,18 @@ def _git_guard(target: Path) -> None:
 
 def _classify(entry: os.DirEntry[str], rel: str) -> Entry:
     st = os.lstat(entry.path)
-    if is_link(st) and not stat.S_ISLNK(st.st_mode):
-        # ponytail: junctions are refused, not archived; add a junction member type if
-        # real projects turn out to have them inside dependency folders.
-        raise UnsafePathError(f"{entry.path} is a Windows junction; refusing to hibernate")
+    # Junctions (npm `file:` deps, Next.js .next/dev) are archived as links, never followed.
+    junction = is_link(st) and not stat.S_ISLNK(st.st_mode)
     if entry.name.casefold() == ".git":
         # ponytail: any nested .git refuses the whole target; a nested repo may hold
         # tracked files that `git ls-files` from the outer repo can't see.
         raise UnsafePathError(f"{entry.path} is a git repository inside the target")
     size, linkname, dirlink = 0, "", False
-    if stat.S_ISLNK(st.st_mode):
+    if stat.S_ISLNK(st.st_mode) or junction:
         kind = tarfile.SYMTYPE
         linkname = os.readlink(entry.path)  # noqa: PTH115 - keep the raw string
         dirlink = bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_DIRECTORY)
+        dirlink = dirlink or junction
     elif stat.S_ISDIR(st.st_mode):
         kind = tarfile.DIRTYPE
     elif stat.S_ISREG(st.st_mode):
@@ -217,7 +218,16 @@ def _classify(entry: os.DirEntry[str], rel: str) -> Entry:
         raise UnsafePathError(f"{entry.path}: name with '' or ':' can't be restored")
     stamp = (st.st_dev, st.st_ino, st.st_mtime_ns)
     return Entry(
-        DATA_PREFIX + rel, kind, size, linkname, dirlink, mode, st.st_mtime, entry.path, stamp
+        DATA_PREFIX + rel,
+        kind,
+        size,
+        linkname,
+        dirlink,
+        mode,
+        st.st_mtime,
+        entry.path,
+        stamp,
+        junction,
     )
 
 
@@ -239,7 +249,7 @@ def walk(target: Path) -> tuple[list[Entry], int]:
         size in bytes of the regular files.
 
     Raises:
-        UnsafePathError: The tree contains a junction or a nested ``.git``.
+        UnsafePathError: The tree contains a nested ``.git``.
         ArchiveError: The tree contains a special file (socket, device, fifo).
     """
     entries: list[Entry] = []
@@ -291,8 +301,10 @@ def _add_entry(tar: tarfile.TarFile, entry: Entry) -> None:
     info.mtime = entry.mtime
     if entry.type == tarfile.SYMTYPE:
         info.linkname = entry.linkname
-        if entry.dirlink:
-            info.pax_headers = {DIRLINK_KEY: "1"}
+        headers = {DIRLINK_KEY: "1"} if entry.dirlink else {}
+        if entry.junction:
+            headers[JUNCTION_KEY] = "1"
+        info.pax_headers = headers
     if entry.type != tarfile.REGTYPE:
         tar.addfile(info)
         return

@@ -6,6 +6,7 @@ Each step is a module-level function so crash tests can monkeypatch it.
 import json
 import logging
 import os
+import sys
 import tarfile
 from dataclasses import dataclass
 from enum import StrEnum
@@ -37,6 +38,7 @@ class _Link:
     rel: str
     target: str
     is_dir: bool
+    junction: bool = False
 
 
 def verify(record: ArchiveRecord) -> None:
@@ -93,6 +95,15 @@ def _check_meta(tar: tarfile.TarFile, member: tarfile.TarInfo | None) -> None:
         raise RestoreError(f"unsupported archive format {fmt!r}; upgrade Dormant")
 
 
+def _create_junction(target: str, path: Path) -> None:
+    """Recreate a junction; unlike a symlink it needs no Developer Mode or admin."""
+    if sys.platform == "win32":  # mypy: _winapi exists only on Windows
+        import _winapi
+
+        # readlink() gives the target with a \\?\ prefix; CreateJunction adds its own.
+        _winapi.CreateJunction(target.removeprefix("\\\\?\\"), str(path))
+
+
 def _create_links(dest: Path, links: list[_Link]) -> None:
     """Create symlinks last, so no extracted file is ever written through one."""
     names = {link.rel for link in links}
@@ -101,6 +112,9 @@ def _create_links(dest: Path, links: list[_Link]) -> None:
         if any("/".join(parts[:i]) in names for i in range(1, len(parts))):
             raise RestoreError(f"symlink {link.rel!r} sits below another symlink")
         path = dest.joinpath(*parts)
+        if link.junction and sys.platform == "win32":
+            _create_junction(link.target, path)
+            continue
         try:
             os.symlink(link.target, path, target_is_directory=link.is_dir)  # noqa: PTH211
         except OSError as exc:
@@ -142,7 +156,8 @@ def extract(archive: Path, dest: Path) -> None:
             rel = member_path(m.name)
             if m.issym():
                 is_dir = m.pax_headers.get(archiver.DIRLINK_KEY) == "1"
-                links.append(_Link(rel, m.linkname, is_dir))
+                junction = m.pax_headers.get(archiver.JUNCTION_KEY) == "1"
+                links.append(_Link(rel, m.linkname, is_dir, junction))
             elif m.isreg() or m.isdir():
                 tar.extract(m.replace(name=rel, deep=False), path=out, filter="data")
             else:
