@@ -128,6 +128,8 @@ dormant status
 | `dormant hook SHELL` | Print the hook snippet for `zsh`, `bash`, `fish` or `powershell` |
 | `dormant tui` | Interactive picker (install with `dormant[tui]`) |
 | `dormant doctor` | Print diagnostics to paste into bug reports (`--json` supported) |
+| `dormant schedule add [PATH] --every daily\|weekly --older 90d` | Run `hibernate` on a timer (Task Scheduler, systemd or launchd); asks first unless `--yes` |
+| `dormant schedule remove` / `show` | Delete the scheduled job, or show it (`--json`) |
 | `dormant update` | Upgrade Dormant with the tool that installed it (`uv tool`, `pipx` or `pip`) |
 
 Common flags: `--older 60d` sets the staleness threshold, `--json` gives machine-readable output, and `--purge` deletes without archiving and reinstalls from the lockfile on wake. Run `dormant COMMAND --help` for the full list.

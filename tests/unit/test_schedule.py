@@ -1,5 +1,6 @@
 import plistlib
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,7 @@ def test_schtasks_quotes_command() -> None:
     cmd = sch.schtasks_create(
         ["C:\\Program Files\\d.exe", "hibernate", "C:\\a b"], sch.Every.WEEKLY
     )
-    assert cmd[:6] == ("schtasks.exe", "/Create", "/SC", "WEEKLY", "/TN", "Dormant hibernate")
+    assert cmd[:6] == (sch._schtasks(), "/Create", "/SC", "WEEKLY", "/TN", "Dormant hibernate")
     assert cmd[cmd.index("/TR") + 1] == '"C:\\Program Files\\d.exe" hibernate "C:\\a b"'
     assert cmd[-1] == "/F"
 
@@ -69,7 +70,7 @@ def test_plans_per_system() -> None:
 
 
 def test_check_tools_systemctl_hint(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sch.shutil, "which", lambda _n: None)
+    monkeypatch.setattr(sch, "_find", lambda _n: None)
     steps = sch.plan_add("linux", ARGV, sch.Every.DAILY, home=HOME, xdg=None, uid=1)
     with pytest.raises(ScheduleError, match="cron"):
         sch.check_tools(steps)
@@ -85,7 +86,7 @@ def fake(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[str, ...
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     monkeypatch.setattr(sch.subprocess, "run", run)
-    monkeypatch.setattr(sch.shutil, "which", lambda n: f"/bin/{n}")
+    monkeypatch.setattr(sch, "_find", lambda n: f"/bin/{n}")
     monkeypatch.setattr(sch, "current_system", lambda: "linux")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
@@ -98,7 +99,7 @@ def test_cli_add_show_remove(fake: list[tuple[str, ...]], tmp_path: Path) -> Non
     assert res.exit_code == 0, res.output
     unit = tmp_path / "cfg" / "systemd" / "user"
     assert "OnCalendar=weekly" in (unit / "dormant-hibernate.timer").read_text()
-    assert ("systemctl", "--user", "enable", "--now", "dormant-hibernate.timer") in fake
+    assert ("/bin/systemctl", "--user", "enable", "--now", "dormant-hibernate.timer") in fake
     show = r.invoke(app, ["schedule", "show", "--json"])
     assert '"scheduled": true' in show.output
     assert "--older 90d" in show.output
@@ -117,3 +118,22 @@ def test_cli_add_needs_confirmation(fake: list[tuple[str, ...]], tmp_path: Path)
 def test_cli_add_bad_older(fake: list[tuple[str, ...]]) -> None:
     res = CliRunner().invoke(app, ["schedule", "add", "--older", "soon", "--yes"])
     assert res.exit_code == 2
+
+
+def test_launcher_never_uses_cwd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "dormant.exe").write_text("planted")
+    (tmp_path / "dormant").write_text("planted")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", "")
+    argv = sch.job_argv(tmp_path, "90d", sch.launcher())
+    assert argv[:3] == [sys.executable, "-m", "dormant"]
+    assert not any("planted" in a or a.endswith("dormant.exe") for a in argv)
+    assert sch._find("systemctl") is None
+
+
+def test_control_chars_refused(fake: list[tuple[str, ...]], tmp_path: Path) -> None:
+    bad = tmp_path / "a\nExecStart=evil"
+    with pytest.raises(ScheduleError):
+        sch.job_argv(bad, "90d", sch.launcher())
+    assert not fake
+    assert not (tmp_path / "cfg").exists()

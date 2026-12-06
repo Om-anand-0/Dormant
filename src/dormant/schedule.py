@@ -7,14 +7,14 @@ only part that touches the machine. There is exactly one job; adding again repla
 import os
 import plistlib
 import shlex
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from dormant.errors import ScheduleError
+from dormant.errors import ScheduleError, UpdateError
+from dormant.update import _tool
 
 TASK_NAME = "Dormant hibernate"
 UNIT = "dormant-hibernate"
@@ -55,35 +55,58 @@ def current_system() -> str:
     return system
 
 
+def _find(name: str) -> str | None:
+    """Locate a program on PATH only, never in the current directory (CWE-427)."""
+    if Path(name).is_absolute():
+        return name if Path(name).is_file() else None
+    try:
+        return _tool(name)[0]
+    except UpdateError:
+        return None
+
+
 def launcher() -> list[str]:
-    """Absolute path to the dormant launcher, or this interpreter running ``-m dormant``."""
-    found = shutil.which("dormant")
-    return [str(Path(found).absolute())] if found else [sys.executable, "-m", "dormant"]
+    """This install's own interpreter running ``-m dormant``; nothing on PATH or in cwd."""
+    return [sys.executable, "-m", "dormant"]
+
+
+def check_argv(argv: list[str]) -> None:
+    """Refuse control characters (newlines would inject unit-file lines)."""
+    for a in argv:
+        if any(ord(c) < 32 for c in a):
+            raise ScheduleError(f"refusing control characters in {a!r}")
 
 
 def job_argv(path: Path, older: str, base: list[str]) -> list[str]:
     """The command the timer runs."""
-    return [*base, "hibernate", str(path.absolute()), "--older", older, "--yes"]
+    argv = [*base, "hibernate", str(path.absolute()), "--older", older, "--yes"]
+    check_argv(argv)
+    return argv
 
 
 # --- Windows ------------------------------------------------------------------------------
+
+
+def _schtasks() -> str:
+    root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+    return str(Path(root) / "System32" / "schtasks.exe")
 
 
 def schtasks_create(argv: list[str], every: Every) -> tuple[str, ...]:
     """``schtasks /Create``. Python quotes the inner command, so /TR survives spaces."""
     tr = subprocess.list2cmdline(argv)
     return (
-        "schtasks.exe", "/Create", "/SC", every.name, "/TN", TASK_NAME,
+        _schtasks(), "/Create", "/SC", every.name, "/TN", TASK_NAME,
         "/ST", f"{_HOUR:02d}:00", "/TR", tr, "/F",
     )  # fmt: skip
 
 
 def schtasks_delete() -> tuple[str, ...]:
-    return ("schtasks.exe", "/Delete", "/TN", TASK_NAME, "/F")
+    return (_schtasks(), "/Delete", "/TN", TASK_NAME, "/F")
 
 
 def schtasks_query() -> tuple[str, ...]:
-    return ("schtasks.exe", "/Query", "/TN", TASK_NAME, "/FO", "LIST", "/V")
+    return (_schtasks(), "/Query", "/TN", TASK_NAME, "/FO", "LIST", "/V")
 
 
 def parse_schtasks(output: str) -> str | None:
@@ -208,7 +231,7 @@ def describe(steps: tuple[Step, ...]) -> list[str]:
 def check_tools(steps: tuple[Step, ...]) -> None:
     """Fail early, before anything is changed, if a needed program is missing."""
     for s in steps:
-        if isinstance(s, Run) and shutil.which(s.argv[0]) is None:
+        if isinstance(s, Run) and _find(s.argv[0]) is None:
             hint = (
                 "; systemd is required, use cron instead (crontab -e)"
                 if s.argv[0] == "systemctl"
@@ -226,7 +249,8 @@ def apply(steps: tuple[Step, ...]) -> None:
         elif isinstance(s, Delete):
             s.path.unlink(missing_ok=True)
         else:
-            done = subprocess.run(s.argv, capture_output=True, text=True, check=False)  # noqa: S603
+            exe = _find(s.argv[0]) or s.argv[0]
+            done = subprocess.run((exe, *s.argv[1:]), capture_output=True, text=True, check=False)  # noqa: S603
             if s.check and done.returncode != 0:
                 detail = (done.stderr or done.stdout).strip()
                 raise ScheduleError(f"{s.argv[0]} failed (exit {done.returncode}): {detail}")
