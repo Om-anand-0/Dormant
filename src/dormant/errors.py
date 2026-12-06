@@ -41,3 +41,7 @@ class ConfigError(DormantError):
 
 class UpdateError(DormantError):
     """Dormant can't work out how to upgrade itself."""
+
+
+class ScheduleError(DormantError):
+    """The scheduled job could not be registered, removed or read."""
