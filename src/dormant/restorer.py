@@ -182,7 +182,8 @@ def materialize(archive: Path, target: Path, archive_id: str, project_root: Path
         project_root: Root that every path touched must stay inside.
 
     Raises:
-        RestoreError: Extraction failed or ``target`` appeared meanwhile. The archive is
+        RestoreError: Extraction failed, ``target`` appeared meanwhile, or the final
+            rename still failed after retries. The archive is
             untouched and no partial folder is left at ``target``.
     """
     staging = archiver.staging_path(target, archive_id)
@@ -198,7 +199,11 @@ def materialize(archive: Path, target: Path, archive_id: str, project_root: Path
     if os.path.lexists(_platform.long_path(target)):
         _discard(staging, project_root)
         raise RestoreError(f"{target} appeared while restoring; left it alone")
-    os.rename(_platform.long_path(staging), _platform.long_path(target))  # noqa: PTH104
+    try:
+        archiver.rename_retrying(staging, target)
+    except OSError as exc:
+        _discard(staging, project_root)
+        raise RestoreError(f"moving {staging} to {target} failed: {exc}") from exc
     _platform.fsync_dir(target.parent)
 
 

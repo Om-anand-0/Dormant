@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, `dormant hibernate` no longer skips a project as "in use by a running process" when the only such process is Dormant's own launcher (`python.exe` / `dormant.exe`), `uv`, or the shell it was run from.
 - `dormant scan` no longer walks into a `node_modules`, `.venv`, `vendor` or similar folder whose parent isn't a recognised project, where it listed hundreds of packages as projects.
 - On Windows, `dormant hibernate` no longer fails on a folder that contains a junction (npm `file:` dependencies, Next.js `.next/dev`). The junction is archived as a link, never followed, and `wake` recreates it as a junction, which needs no Developer Mode.
+- On Windows, `dormant wake` and `dormant hibernate` no longer fail with "Access is denied" when antivirus briefly holds a just-extracted or just-written file: the final rename is retried with backoff, and if it still fails the archive is left untouched.
 
 ## [0.1.0] - 2026-11-11
 
