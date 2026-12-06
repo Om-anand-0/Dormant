@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `dormant scan` shows how long the scan took, and `dormant hibernate` shows the elapsed time and why folders were skipped (too small, in use, git-tracked, hard-linked).
 - `dormant scan --profile` shows where scan time goes and the five slowest projects.
+- `dormant doctor` prints diagnostics (version, Python, OS, install method, data folder, index, git) to paste into bug reports; `--json` is supported.
 
 ### Changed
 

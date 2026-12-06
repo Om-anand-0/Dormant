@@ -81,6 +81,12 @@ body:
     validations:
       required: true
   - type: textarea
+    id: doctor
+    attributes:
+      label: "`dormant doctor` output"
+      description: Run `dormant doctor` and paste the output (add `--json` if you prefer).
+      render: shell
+  - type: textarea
     id: scan-json
     attributes:
       label: "`dormant scan --json` output"
