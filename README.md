@@ -31,6 +31,7 @@ Dormant **hibernates** instead of deleting. It compresses the folder into a loca
 - **Linux, macOS and Windows.** Hooks for zsh, bash, fish and PowerShell, plus a VS Code extension.
 - **Safe by default.** Every destructive command previews first. Nothing is deleted until its archive is written, synced and verified, and folders containing git-tracked files are never touched.
 - **Knows what to skip.** Projects with a running dev server or recent commits are left alone. Caches like `__pycache__` are deleted, not archived, because tools regenerate them.
+- **Set and forget.** `dormant schedule add` hibernates stale projects daily or weekly through Task Scheduler, systemd or launchd.
 
 ## Installation
 
@@ -57,6 +58,8 @@ uv tool upgrade dormant   # if you used uv
 pipx upgrade dormant      # if you used pipx
 pip install --upgrade dormant
 ```
+
+On Windows, `dormant update` from 0.1.1 can fail because the running `dormant.exe` can't be replaced. If it does, run the matching command above once; from 0.2.0 on, `dormant update` handles this itself.
 
 Then add the hook for your shell so projects wake up automatically:
 
@@ -220,8 +223,9 @@ Those delete folders and you reinstall by hand. Dormant archives them and restor
 - [x] Textual TUI, fish hook
 - [x] PowerShell hook, VS Code extension (all of the above shipped in v0.1.0)
 - [x] `dormant update`, Windows junction support (v0.1.1)
+- [x] `dormant doctor`, `dormant schedule`, `status --history`, `scan --profile`, opt-in archive store limit (v0.2.0)
 - [ ] v1.0: stable CLI flags, `--json` output and archive format after dogfooding
-- [ ] Scoop, winget and Homebrew packages
+- [ ] Scoop, winget and Homebrew packages (drafts in [`packaging/`](packaging/))
 
 ## Contributing
 
