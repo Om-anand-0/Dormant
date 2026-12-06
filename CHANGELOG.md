@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dormant scan` shows how long the scan took, and `dormant hibernate` shows the elapsed time and why folders were skipped (too small, in use, git-tracked, hard-linked).
 - `dormant scan --profile` shows where scan time goes and the five slowest projects.
 
+### Changed
+
+- `dormant scan` and `dormant hibernate` check each project's last activity in parallel, so scanning many git repositories is faster.
+
 ### Fixed
 
 - On Windows, `dormant update` no longer fails because the running `dormant.exe` can't be replaced: it is moved aside during the upgrade and put back if the installer fails or leaves it untouched.
