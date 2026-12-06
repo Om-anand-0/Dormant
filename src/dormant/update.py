@@ -4,10 +4,12 @@ Dormant itself makes no network request (invariant 8): it runs the user's own
 ``uv``, ``pipx`` or ``pip``, which fetches the new version from PyPI.
 """
 
+import contextlib
 import importlib.metadata
 import importlib.util
 import json
 import os
+import secrets
 import shutil
 import sys
 from pathlib import Path
@@ -66,3 +68,75 @@ def upgrade_command(prefix: Path | None = None) -> list[str]:
     if importlib.util.find_spec("pip") is None:
         raise UpdateError(f"no pip in {env}; upgrade Dormant with the tool you installed it with")
     return [sys.executable, "-m", "pip", "install", "--upgrade", DIST]
+
+
+def _launcher_dirs() -> set[Path]:
+    """Directories where this install's own ``dormant.exe`` may live."""
+    home = Path.home()
+    dirs = {Path(sys.prefix) / "Scripts", Path(sys.executable).parent}
+    dirs.add(Path(os.environ.get("UV_TOOL_BIN_DIR") or home / ".local" / "bin"))
+    dirs.add(Path(os.environ.get("PIPX_BIN_DIR") or home / ".local" / "bin"))
+    return {Path(os.path.normcase(os.path.abspath(d))) for d in dirs}  # noqa: PTH100
+
+
+def launchers() -> list[Path]:
+    """The running ``dormant.exe`` launchers an installer could fail to replace (Windows).
+
+    Only files named ``dormant.exe`` inside the install's own Scripts dir or the uv/pipx
+    bin dir qualify, so an arbitrary ``sys.argv[0]`` is never touched.
+    """
+    if sys.platform != "win32":
+        return []
+    allowed = _launcher_dirs()
+    found: list[Path] = []
+    for cand in (Path(sys.argv[0]), Path(sys.prefix) / "Scripts" / f"{DIST}.exe"):
+        try:
+            cand = cand.resolve()
+        except OSError:
+            continue
+        ok = cand.name.lower() == f"{DIST}.exe" and cand.is_file() and cand not in found
+        if ok and Path(os.path.normcase(cand.parent)) in allowed:
+            found.append(cand)
+    return found
+
+
+def cleanup_old() -> None:
+    """Best-effort delete of ``dormant.exe.old-*`` files left by an earlier update."""
+    for exe in launchers():
+        for old in exe.parent.glob(f"{exe.name}.old-*"):
+            # ponytail: may still be locked by another running dormant; retried next update
+            with contextlib.suppress(OSError):
+                old.unlink()
+
+
+def move_aside() -> list[tuple[Path, Path]]:
+    """Rename running launchers to ``dormant.exe.old-<random>`` (Windows allows it).
+
+    Returns:
+        ``(original, renamed)`` pairs, for ``restore`` if the upgrade fails.
+    """
+    moved: list[tuple[Path, Path]] = []
+    for exe in launchers():
+        aside = exe.with_name(f"{exe.name}.old-{secrets.token_hex(4)}")
+        try:
+            exe.rename(aside)
+        except OSError:
+            continue  # the installer will report any real failure
+        moved.append((exe, aside))
+    return moved
+
+
+def restore(moved: list[tuple[Path, Path]], *, upgraded: bool = False) -> None:
+    """Put launchers back after the installer ran.
+
+    After a failed upgrade every launcher is restored, replacing any partial new one.
+    After a successful one, only launchers the installer did not rewrite are restored
+    (``pip``/``uv`` exit 0 without touching the script when already up to date); the
+    others stay aside for ``cleanup_old``.
+    """
+    for exe, aside in moved:
+        if upgraded and exe.exists():
+            continue
+        # ponytail: on failure the .old file stays and holds the working copy
+        with contextlib.suppress(OSError):
+            aside.replace(exe)

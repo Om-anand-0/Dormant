@@ -599,8 +599,12 @@ def update(yes: YesOpt = False) -> None:
     if not yes:
         _confirm("Upgrade Dormant?")
     # Runs the user's own package manager (invariant 8); its output goes straight to the
-    # terminal. On Windows it may fail to replace dormant.exe while this process holds it.
+    # terminal. On Windows the running dormant.exe can't be overwritten, so it is renamed
+    # aside first and put back if the upgrade fails.
+    update_mod.cleanup_old()
+    moved = update_mod.move_aside()
     code = subprocess.run(cmd, check=False).returncode  # noqa: S603 - fixed argv, no shell
+    update_mod.restore(moved, upgraded=code == 0)
     if code != 0:
         err.print(f"[red]error:[/red] upgrade failed (exit {code}); nothing else was changed")
         raise typer.Exit(1)

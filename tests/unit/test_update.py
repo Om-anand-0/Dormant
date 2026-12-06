@@ -103,3 +103,72 @@ def test_cli_maps_update_error(monkeypatch: pytest.MonkeyPatch) -> None:
     result = CliRunner().invoke(app, ["update", "--yes"])
     assert result.exit_code == 1
     assert "source checkout" in result.output
+
+
+def _win_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    scripts = tmp_path / "venv" / "Scripts"
+    scripts.mkdir(parents=True)
+    exe = scripts / "dormant.exe"
+    exe.write_text("launcher")
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(update.sys, "prefix", str(tmp_path / "venv"))
+    monkeypatch.setattr(update.sys, "executable", str(scripts / "python.exe"))
+    monkeypatch.setattr(update.sys, "argv", [str(exe)])
+    monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path / "uvbin"))
+    monkeypatch.setenv("PIPX_BIN_DIR", str(tmp_path / "pipxbin"))
+    return exe
+
+
+def test_move_aside_and_restore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe = _win_install(tmp_path, monkeypatch)
+    moved = update.move_aside()
+    assert len(moved) == 1
+    assert not exe.exists()
+    assert moved[0][1].name.startswith("dormant.exe.old-")
+    exe.write_text("partial new")  # installer left something behind
+    update.restore(moved)
+    assert exe.read_text() == "launcher"
+
+
+def test_cleanup_old_removes_leftovers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe = _win_install(tmp_path, monkeypatch)
+    old = exe.with_name("dormant.exe.old-abcd")
+    old.write_text("x")
+    update.cleanup_old()
+    assert not old.exists()
+    assert exe.exists()
+
+
+def test_launchers_ignores_foreign_exe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _win_install(tmp_path, monkeypatch)
+    elsewhere = tmp_path / "other"
+    elsewhere.mkdir()
+    (elsewhere / "dormant.exe").write_text("x")
+    monkeypatch.setattr(update.sys, "argv", [str(elsewhere / "dormant.exe")])
+    assert [p.parent for p in update.launchers()] == [(tmp_path / "venv" / "Scripts").resolve()]
+
+
+def test_launchers_empty_off_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(update.sys, "platform", "linux")
+    assert update.launchers() == []
+
+
+def test_restore_after_success_keeps_aside_when_new_exe_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exe = _win_install(tmp_path, monkeypatch)
+    moved = update.move_aside()
+    exe.write_text("new")
+    update.restore(moved, upgraded=True)
+    assert exe.read_text() == "new"
+    assert moved[0][1].exists()
+
+
+def test_restore_after_success_restores_when_installer_left_it_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exe = _win_install(tmp_path, monkeypatch)
+    moved = update.move_aside()
+    update.restore(moved, upgraded=True)  # "Nothing to upgrade": no new exe appeared
+    assert exe.read_text() == "launcher"
+    assert not moved[0][1].exists()
