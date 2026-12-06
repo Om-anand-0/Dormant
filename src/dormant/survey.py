@@ -1,7 +1,9 @@
 """Scan, then add last activity and in-use state: what ``scan`` and ``hibernate`` share."""
 
+import os
 import time
 from collections.abc import Collection, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
@@ -50,16 +52,29 @@ def survey(
     with profile.timed("in-use check"):
         snap = locks.snapshot()
     cutoff = time.time() - max_age.total_seconds() if max_age else None
-    rows = []
+    wanted = []
     for p in projects:
         targets = tuple(t for t in p.targets if t.kind in kinds)
-        if not targets:
-            continue
-        inside = [t for t in all_targets if t.is_relative_to(p.root)]
-        active = staleness.last_activity(p.root, inside)
+        if targets:
+            wanted.append((p, targets, [t for t in all_targets if t.is_relative_to(p.root)]))
+    rows = []
+    # map() yields in input order, so results match a sequential run exactly
+    for (p, targets, _), active in zip(wanted, _activity(wanted), strict=True):
         if cutoff is not None and active >= cutoff:
             continue
         with profile.timed("in-use check", p.root):
             busy = locks.in_use(p.root, snap)
         rows.append(Row(replace(p, targets=targets), active, busy))
     return sorted(rows, key=lambda r: r.reclaimable, reverse=True)
+
+
+def _workers() -> int:
+    return min(8, os.cpu_count() or 1)
+
+
+def _activity(
+    wanted: Sequence[tuple[scanner.Project, tuple[scanner.FoundTarget, ...], list[Path]]],
+) -> list[float]:
+    """Last activity per project, in order; the git and file-walk work overlaps in threads."""
+    with ThreadPoolExecutor(max_workers=_workers()) as pool:
+        return list(pool.map(lambda w: staleness.last_activity(w[0].root, w[2]), wanted))
