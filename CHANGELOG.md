@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-06
+
 ### Added
 
 - `dormant update` upgrades Dormant with the tool that installed it (`uv tool upgrade`, `pipx upgrade` or `pip install --upgrade`), after asking unless `--yes`.
@@ -44,5 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Git runs with the repository's `core.fsmonitor` and signature-verification programs overridden, so a cloned repo's config can't make Dormant run a program.
 - The `.dormant/` marker and `.git/info/exclude` are never written through a symlink or junction.
 
-[Unreleased]: https://github.com/Om-anand-0/Dormant/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Om-anand-0/Dormant/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Om-anand-0/Dormant/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Om-anand-0/Dormant/releases/tag/v0.1.0
