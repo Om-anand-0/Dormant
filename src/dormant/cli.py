@@ -3,6 +3,7 @@
 import functools
 import json
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -30,6 +31,7 @@ from dormant import (
 )
 from dormant import doctor as doctor_mod
 from dormant import platform as _platform
+from dormant import schedule as schedule_mod
 from dormant import update as update_mod
 from dormant.errors import DormantError
 from dormant.hibernation import Action, Op
@@ -805,3 +807,75 @@ def hook(shell: Annotated[str, typer.Argument(help=f"One of: {', '.join(hooks.SH
     sys.stdout.flush()
     sys.stdout.buffer.write(text.encode("utf-8"))  # LF only, even on Windows
     sys.stdout.buffer.flush()
+
+
+# --- schedule ----------------------------------------------------------------------------
+
+schedule_app = typer.Typer(no_args_is_help=True, help="Hibernate automatically on a timer.")
+app.add_typer(schedule_app, name="schedule")
+
+
+def _sched_env() -> tuple[str, Path, str | None, int]:
+    return (
+        schedule_mod.current_system(),
+        Path.home(),
+        os.environ.get("XDG_CONFIG_HOME"),
+        schedule_mod.current_uid(),
+    )
+
+
+def _run_steps(steps: tuple[schedule_mod.Step, ...], yes: bool) -> None:
+    schedule_mod.check_tools(steps)
+    out.print("This will:")
+    for line in schedule_mod.describe(steps):
+        out.print(escape(f"  {line}"), soft_wrap=True)
+    if not yes:
+        _confirm("Proceed?")
+    schedule_mod.apply(steps)
+
+
+@schedule_app.command("add")
+@_guard
+def schedule_add(
+    path: Annotated[
+        Path | None, typer.Argument(exists=True, file_okay=False, help="Folder (default: home).")
+    ] = None,
+    every: Annotated[schedule_mod.Every, typer.Option(help="How often to run.")] = (
+        schedule_mod.Every.DAILY
+    ),
+    older: Annotated[str, typer.Option(help="Only projects idle this long: 60d, 12w, 6m.")] = "90d",
+    yes: YesOpt = False,
+) -> None:
+    """Register (or replace) the job that runs `dormant hibernate PATH --older ... --yes`."""
+    _parse_older(older)
+    system, home, xdg, uid = _sched_env()
+    argv = schedule_mod.job_argv(path or home, older, schedule_mod.launcher())
+    steps = schedule_mod.plan_add(system, argv, every, home=home, xdg=xdg, uid=uid)
+    _run_steps(steps, yes)
+    out.print(f"scheduled {every.value}: {escape(subprocess.list2cmdline(argv))}")
+
+
+@schedule_app.command("remove")
+@_guard
+def schedule_remove(yes: YesOpt = False) -> None:
+    """Delete the scheduled job."""
+    system, home, xdg, uid = _sched_env()
+    if schedule_mod.read_job(system, home=home, xdg=xdg) is None:
+        out.print("no scheduled job")
+        return
+    _run_steps(schedule_mod.plan_remove(system, home=home, xdg=xdg, uid=uid), yes)
+    out.print("schedule removed")
+
+
+@schedule_app.command("show")
+@_guard
+def schedule_show(json_out: JsonOpt = False) -> None:
+    """Say whether the job exists and what it runs."""
+    system, home, xdg, _ = _sched_env()
+    command = schedule_mod.read_job(system, home=home, xdg=xdg)
+    if json_out:
+        _write_json({"scheduled": command is not None, "command": command})
+    elif command is None:
+        out.print("not scheduled")
+    else:
+        out.print(f"scheduled: {escape(command)}")
