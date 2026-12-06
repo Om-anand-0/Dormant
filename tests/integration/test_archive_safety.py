@@ -448,7 +448,7 @@ def test_junction_inside_target_round_trips(
     assert not os.path.lexists(node_project.target)
     assert (outside / "keep.txt").read_text() == "keep me"  # not followed on delete
     wake(node_project.target, index=index)
-    assert junc.is_junction()
+    assert os.lstat(junc).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT  # 3.11: no is_junction
     assert junc.samefile(outside)
     assert (junc / "keep.txt").read_text() == "keep me"
 
