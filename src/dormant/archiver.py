@@ -403,9 +403,37 @@ def verify_archive(tmp: Path, checksum: str, entries: list[Entry]) -> None:
         raise ArchiveError(f"member list in {tmp} does not match the source folder")
 
 
+def rename_retrying(src: Path, dst: Path, *, replace: bool = False) -> None:
+    """Rename ``src`` to ``dst``, retrying a ``PermissionError`` with backoff.
+
+    On Windows, antivirus briefly holds files that were just written or extracted, so a
+    rename right after fails with "Access is denied". Other errors raise at once.
+
+    Args:
+        src: Path to move.
+        dst: New path.
+        replace: Overwrite an existing file at ``dst`` (``os.replace``) instead of
+            failing (``os.rename``).
+
+    Raises:
+        OSError: The rename failed for a reason other than a lock, or still failed
+            after every retry.
+    """
+    move = os.replace if replace else os.rename
+    for attempt, delay in enumerate((*_REMOVE_DELAYS, None), start=1):
+        try:
+            move(_platform.long_path(src), _platform.long_path(dst))
+            return
+        except PermissionError as exc:
+            if delay is None:
+                raise
+            logger.debug("rename %s failed (try %d): %s", src, attempt, exc)
+            time.sleep(delay)
+
+
 def _publish(tmp: Path, final: Path) -> None:
     """Step 6: atomic rename into place, then make the rename durable."""
-    tmp.replace(final)
+    rename_retrying(tmp, final, replace=True)
     _platform.fsync_dir(final.parent)
 
 
@@ -485,7 +513,7 @@ def _move_to_trash(record: ArchiveRecord, index: Index) -> Path:
     """Step 8a: rename the target aside. If that fails, roll back and leave it untouched."""
     trash = _trash_path(record)
     try:
-        os.rename(_platform.long_path(record.target), _platform.long_path(trash))  # noqa: PTH104
+        rename_retrying(record.target, trash)
     except OSError as exc:
         if not os.path.lexists(_platform.long_path(record.target)):
             # The rename may have happened anyway; keep the archive so nothing is lost.

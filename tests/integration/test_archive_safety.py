@@ -522,3 +522,70 @@ def test_safe_remove_retries_then_raises(tmp_path: Path, monkeypatch: pytest.Mon
     with pytest.raises(PermissionError):
         safe_remove(root / "d", root)
     assert len(attempts) == 4
+
+
+def _flaky_rename(monkeypatch: pytest.MonkeyPatch, failures: int) -> list[str]:
+    """Make the next ``failures`` os.rename calls raise PermissionError, then pass through."""
+    real = os.rename
+    calls: list[str] = []
+
+    def rename(src: object, dst: object) -> None:
+        calls.append(str(dst))
+        if len(calls) <= failures:
+            raise PermissionError(13, "Access is denied")
+        real(src, dst)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(archiver, "_REMOVE_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(archiver.os, "rename", rename)
+    return calls
+
+
+def test_wake_rename_retries_through_brief_lock(
+    node_project: Fixture, index: Index, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = snapshot(node_project.target)
+    hibernate(node_project.target, node_project.project_root, "dependencies", index=index)
+    calls = _flaky_rename(monkeypatch, failures=2)
+    assert wake(node_project.target, index=index) == WakeResult.RESTORED
+    assert len(calls) == 3
+    assert snapshot(node_project.target) == before
+
+
+def test_wake_rename_always_locked_keeps_archive(
+    node_project: Fixture, index: Index, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = hibernate(node_project.target, node_project.project_root, "dependencies", index=index)
+    calls = _flaky_rename(monkeypatch, failures=99)
+    with pytest.raises(RestoreError, match="Access is denied"):
+        wake(node_project.target, index=index)
+    assert len(calls) == 4
+    assert not node_project.target.exists()
+    assert not [p for p in node_project.project_root.iterdir() if ".dormant-" in p.name]
+    assert index.get(rec.id).state == ArchiveState.ACTIVE  # type: ignore[union-attr]
+    assert rec.archive_path is not None
+    assert rec.archive_path.exists()
+
+
+def test_wake_rename_other_error_is_not_retried(
+    node_project: Fixture, index: Index, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hibernate(node_project.target, node_project.project_root, "dependencies", index=index)
+    calls: list[str] = []
+
+    def rename(src: object, dst: object) -> None:
+        calls.append(str(dst))
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(archiver.os, "rename", rename)
+    with pytest.raises(RestoreError, match="disk gone"):
+        wake(node_project.target, index=index)
+    assert len(calls) == 1
+
+
+def test_hibernate_trash_rename_retries_through_brief_lock(
+    node_project: Fixture, index: Index, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _flaky_rename(monkeypatch, failures=2)
+    hibernate(node_project.target, node_project.project_root, "dependencies", index=index)
+    assert len(calls) == 3
+    assert not node_project.target.exists()
