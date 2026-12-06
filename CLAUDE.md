@@ -19,7 +19,7 @@ Dormant deletes folders on people's machines. A single data-loss bug kills the p
 5. **Destructive commands default to a dry run.** `hibernate`, `prune` and purge actions print what they would do and ask for confirmation unless `--yes` is passed.
 6. **On any failure mid-operation, leave the source folder whole.** If a delete fails halfway (Windows file locks), restore from the archive just written, then report the error.
 7. **Extract archives safely.** Use `tarfile` with `filter="data"` (needs Python 3.11.4+). Reject members with absolute paths or `..` components.
-8. **No network calls**, except running the user's own package manager in `--reinstall` / purge mode. No telemetry, ever.
+8. **No network calls**, except running the user's own package manager in `--reinstall` / purge mode, or to upgrade Dormant itself in `dormant update`. No telemetry, ever.
 
 If a requested change conflicts with an invariant, stop and say so instead of writing the code.
 

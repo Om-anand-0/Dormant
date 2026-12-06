@@ -113,6 +113,7 @@ dormant status
 | `dormant prune` | Delete archives whose project no longer exists |
 | `dormant hook SHELL` | Print the hook snippet for `zsh`, `bash`, `fish` or `powershell` |
 | `dormant tui` | Interactive picker (install with `dormant[tui]`) |
+| `dormant update` | Upgrade Dormant with the tool that installed it (`uv tool`, `pipx` or `pip`) |
 
 Common flags: `--older 60d` sets the staleness threshold, `--json` gives machine-readable output, and `--purge` deletes without archiving and reinstalls from the lockfile on wake. Run `dormant COMMAND --help` for the full list.
 

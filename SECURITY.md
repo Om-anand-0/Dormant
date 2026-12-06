@@ -19,7 +19,7 @@ Include what you can:
 - **Path escape**: deleting, archiving or writing outside a resolved target folder, including through symlinks, `..` components, junctions or Windows path tricks.
 - **Archive extraction issues**: crafted or corrupted archives that write outside the target, bypass checksum verification, or exhaust disk or memory on extraction.
 - **Shell hooks**: anything that makes the `cd` hook run unintended commands, for example through crafted directory names or marker files.
-- **Unexpected network access**: any network call other than running the user's own package manager in reinstall or purge mode.
+- **Unexpected network access**: any network call other than running the user's own package manager in reinstall or purge mode, or in `dormant update`.
 
 Bugs in third-party package managers that Dormant invokes on reinstall are out of scope; report those upstream.
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `dormant update` upgrades Dormant with the tool that installed it (`uv tool upgrade`, `pipx upgrade` or `pip install --upgrade`), after asking unless `--yes`.
+
 ### Changed
 
 - `dormant scan` hides folders smaller than `min_archive_size` from its table and says how many it hid; `--all` lists them. `--json` output still includes every folder.
