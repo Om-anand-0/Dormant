@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Windows, `dormant hibernate` no longer skips a project as "in use by a running process" when the only such process is Dormant's own launcher (`python.exe` / `dormant.exe`), `uv`, or the shell it was run from.
 - `dormant scan` no longer walks into a `node_modules`, `.venv`, `vendor` or similar folder whose parent isn't a recognised project, where it listed hundreds of packages as projects.
 
 ## [0.1.0] - 2026-11-11

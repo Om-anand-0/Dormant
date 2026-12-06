@@ -9,6 +9,11 @@ the same way on a normal desktop. Instead, a process also counts when its execut
 lives inside the project, which still catches an elevated tool run from a project's
 venv. The real safety net for a file held open by an unseen process is the
 archiver's lock check, retry and rollback (invariant 6).
+
+Dormant's own process chain is skipped too: on Windows a venv's ``python.exe`` or a
+``dormant.exe`` console script is a launcher that stays alive as the parent of the
+real interpreter, and the shell or ``uv`` that started it usually has its cwd in the
+project being hibernated. None of them can be using the project in a way that matters.
 """
 
 import logging
@@ -37,10 +42,11 @@ def snapshot() -> ProcessSnapshot:
     Returns:
         A snapshot to pass to :func:`in_use`.
     """
-    me = os.getpid()
+    me = psutil.Process()
+    skip = {me.pid} | {p.pid for p in me.parents()}
     paths: list[str] = []
     for proc in psutil.process_iter(["cwd", "exe"]):
-        if proc.pid == me:
+        if proc.pid in skip:
             continue
         # process_iter stores None for any attribute that raised AccessDenied or
         # NoSuchProcess, so those processes simply contribute nothing.
@@ -49,7 +55,7 @@ def snapshot() -> ProcessSnapshot:
 
 
 def in_use(project_root: Path, snap: ProcessSnapshot | None = None) -> bool:
-    """True if any other process has its cwd or executable inside ``project_root``.
+    """True if a process outside Dormant's own chain has its cwd or exe in ``project_root``.
 
     Args:
         project_root: Project folder.
