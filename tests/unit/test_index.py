@@ -150,3 +150,23 @@ def test_migration_2_keeps_rows_and_adds_reinstall(tmp_path: Path, db: Path) -> 
         assert (old.reinstall, old.lockfile) == ((), None)
         idx.add(purged)
         assert idx.get(purged.id) == purged
+
+
+def test_history_groups_by_month_newest_first(tmp_path: Path) -> None:
+    from datetime import datetime
+
+    from dormant.index import MonthHistory, history
+
+    jan = datetime(2026, 1, 15).timestamp()
+    feb = datetime(2026, 2, 15).timestamp()
+    recs = [
+        make(tmp_path, created_at=jan),
+        make(tmp_path, created_at=jan, state=ArchiveState.RESTORED),
+        make(tmp_path, created_at=feb, archive_path=None, state=ArchiveState.PURGED),
+        make(tmp_path, created_at=feb, state=ArchiveState.STALE),
+    ]
+    assert history(recs) == [
+        MonthHistory("2026-02", 2, 600, 0),
+        MonthHistory("2026-01", 2, 600, 1),
+    ]
+    assert history([]) == []
