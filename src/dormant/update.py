@@ -126,9 +126,17 @@ def move_aside() -> list[tuple[Path, Path]]:
     return moved
 
 
-def restore(moved: list[tuple[Path, Path]]) -> None:
-    """Undo ``move_aside`` after a failed upgrade, replacing any partial new launcher."""
+def restore(moved: list[tuple[Path, Path]], *, upgraded: bool = False) -> None:
+    """Put launchers back after the installer ran.
+
+    After a failed upgrade every launcher is restored, replacing any partial new one.
+    After a successful one, only launchers the installer did not rewrite are restored
+    (``pip``/``uv`` exit 0 without touching the script when already up to date); the
+    others stay aside for ``cleanup_old``.
+    """
     for exe, aside in moved:
+        if upgraded and exe.exists():
+            continue
         # ponytail: on failure the .old file stays and holds the working copy
         with contextlib.suppress(OSError):
             aside.replace(exe)

@@ -604,8 +604,8 @@ def update(yes: YesOpt = False) -> None:
     update_mod.cleanup_old()
     moved = update_mod.move_aside()
     code = subprocess.run(cmd, check=False).returncode  # noqa: S603 - fixed argv, no shell
+    update_mod.restore(moved, upgraded=code == 0)
     if code != 0:
-        update_mod.restore(moved)
         err.print(f"[red]error:[/red] upgrade failed (exit {code}); nothing else was changed")
         raise typer.Exit(1)
     out.print("Dormant is up to date. Run `dormant --version` to see the new version.")

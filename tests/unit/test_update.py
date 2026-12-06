@@ -151,3 +151,24 @@ def test_launchers_ignores_foreign_exe(tmp_path: Path, monkeypatch: pytest.Monke
 def test_launchers_empty_off_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(update.sys, "platform", "linux")
     assert update.launchers() == []
+
+
+def test_restore_after_success_keeps_aside_when_new_exe_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exe = _win_install(tmp_path, monkeypatch)
+    moved = update.move_aside()
+    exe.write_text("new")
+    update.restore(moved, upgraded=True)
+    assert exe.read_text() == "new"
+    assert moved[0][1].exists()
+
+
+def test_restore_after_success_restores_when_installer_left_it_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exe = _win_install(tmp_path, monkeypatch)
+    moved = update.move_aside()
+    update.restore(moved, upgraded=True)  # "Nothing to upgrade": no new exe appeared
+    assert exe.read_text() == "launcher"
+    assert not moved[0][1].exists()
